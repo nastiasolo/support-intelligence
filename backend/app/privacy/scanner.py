@@ -83,7 +83,7 @@ def get_analyzer() -> AnalyzerEngine:
     registry.add_recognizer(recognizers.merchant_id_recognizer())
     registry.add_recognizer(recognizers.terminal_id_recognizer())
     registry.add_recognizer(recognizers.account_number_recognizer())
-    registry.add_recognizer(recognizers.danish_address_recognizer())
+    registry.add_recognizer(recognizers.address_recognizer())
     registry.add_recognizer(recognizers.unclassified_number_recognizer())
     return analyzer
 

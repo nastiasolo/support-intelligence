@@ -22,6 +22,14 @@ uvicorn app.main:app --reload --port 8000
 
 API docs: http://localhost:8000/docs
 
+### Tests
+
+```bash
+cd backend
+source .venv/bin/activate
+pytest        # or: pytest -v  to see every case
+```
+
 ### Endpoints
 
 | Method | Path                       | Calls OpenAI? | Purpose                              |
@@ -36,3 +44,16 @@ API docs: http://localhost:8000/docs
 - Low-confidence or unidentifiable findings are flagged for manual review.
 - A scan with **zero** findings is also flagged: no findings ≠ safe.
 - Raw transcripts are never stored or logged; error responses never echo input.
+- Typos still count: a CPR with an impossible date, an IBAN with a bad
+  checksum or a card failing the Luhn check is hidden as
+  `<UNCLASSIFIED_NUMBER>` and flagged, instead of passing through.
+
+### Known detection limitations
+
+- Names are found by a statistical model (spaCy) and can be missed,
+  especially unusual, non-English or misspelled names.
+- Bare 8-10 digit numbers are ambiguous (phone? account? CPR?). They are
+  hidden, but the label may be wrong and they are flagged for review.
+- Only common Danish and English street-address formats are recognised.
+- Identifiers in formats we have not defined (e.g. a new merchant ID scheme)
+  are only caught if they contain 6+ consecutive digits.

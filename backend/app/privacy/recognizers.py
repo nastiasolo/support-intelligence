@@ -12,10 +12,16 @@ How a PatternRecognizer works:
      unchanged (return None).
 """
 
+import re
 from datetime import date
 
 from presidio_analyzer import Pattern, PatternRecognizer
 from presidio_analyzer.predefined_recognizers import PhoneRecognizer
+
+# Presidio matches regexes case-insensitively by default. For patterns where
+# capital letters matter (IBAN country codes, street names) we use these flags
+# instead, so that e.g. [A-Z] does not also match lowercase words.
+CASE_SENSITIVE = re.MULTILINE | re.DOTALL
 
 
 # --- Danish CPR number -------------------------------------------------------
@@ -61,8 +67,10 @@ class DanishCprRecognizer(PatternRecognizer):
                 # With hyphen (010190-1234): a fairly distinctive format.
                 Pattern("CPR with hyphen", r"\b\d{6}-\d{4}\b", 0.6),
                 # Without hyphen (0101901234): any 10-digit number could match,
-                # so the base score is low and depends on context words.
-                Pattern("CPR without hyphen", r"\b\d{10}\b", 0.3),
+                # so it stays "uncertain" (< 0.6) unless a context word like
+                # "CPR" is nearby (0.45 + 0.35 = 0.8). 0.45 is chosen so a
+                # valid CPR outranks the phone recognizer (0.4).
+                Pattern("CPR without hyphen", r"\b\d{10}\b", 0.45),
             ],
             context=["cpr", "cpr-nummer", "personnummer", "civil registration", "personal number"],
         )
@@ -81,7 +89,7 @@ class DanishCprRecognizer(PatternRecognizer):
 def merchant_id_recognizer() -> PatternRecognizer:
     return PatternRecognizer(
         supported_entity="MERCHANT_ID",
-        patterns=[Pattern("MID prefix", r"\bMID-?\d{4,10}\b", 0.85)],
+        patterns=[Pattern("MID prefix", r"\bMID[-\s]?\d{4,10}\b", 0.85)],
         context=["merchant", "merchant id", "mid"],
     )
 
@@ -89,7 +97,7 @@ def merchant_id_recognizer() -> PatternRecognizer:
 def terminal_id_recognizer() -> PatternRecognizer:
     return PatternRecognizer(
         supported_entity="TERMINAL_ID",
-        patterns=[Pattern("TERM/TID prefix", r"\b(?:TERM|TID)-?\d{3,10}\b", 0.85)],
+        patterns=[Pattern("TERM/TID prefix", r"\b(?:TERM|TID)[-\s]?\d{3,10}\b", 0.85)],
         context=["terminal", "terminal id", "device", "tid"],
     )
 
@@ -106,13 +114,25 @@ def account_number_recognizer() -> PatternRecognizer:
 
 def unclassified_number_recognizer() -> PatternRecognizer:
     """
-    Safety net: any long digit sequence that no other recognizer claimed.
-    It is anonymized AND flagged for manual review, because we cannot tell
-    what it is (order number? ID? phone?).
+    Safety net for identifiers that no other recognizer claimed. Matches are
+    anonymized AND flagged for manual review, because we cannot tell exactly
+    what they are.
+
+    This matters for typos: a CPR with an impossible date, an IBAN with a bad
+    checksum or a card number that fails the Luhn check is rejected by the
+    strict recognizers, but it is still sensitive and must not leak.
     """
     return PatternRecognizer(
         supported_entity="UNCLASSIFIED_NUMBER",
-        patterns=[Pattern("6+ digits", r"\b\d{6,}\b", 0.3)],
+        patterns=[
+            Pattern("CPR-like", r"\b\d{6}-\d{4}\b", 0.3),
+            Pattern("IBAN-like", r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]){10,30}\b", 0.3),
+            # One "word" only, so lowercase is safe to allow here.
+            Pattern("IBAN-like, no spaces", r"\b[A-Za-z]{2}\d{2}[A-Za-z0-9]{10,30}\b", 0.3),
+            Pattern("Card-like", r"\b(?:\d[ -]?){12,18}\d\b", 0.3),
+            Pattern("6+ digits", r"\b\d{6,}\b", 0.3),
+        ],
+        global_regex_flags=CASE_SENSITIVE,
     )
 
 
@@ -123,20 +143,31 @@ def phone_recognizer() -> PhoneRecognizer:
     return PhoneRecognizer(supported_regions=["DK", "SE", "NO", "DE", "UK", "US"])
 
 
-def danish_address_recognizer() -> PatternRecognizer:
+def address_recognizer() -> PatternRecognizer:
     """
-    Simple Danish street address: "Nørregade 12", "Vesterbrogade 45, 2. th",
-    optionally followed by "1620 København V".
+    Simple street addresses in two common formats:
+      Danish:  "Vesterbrogade 45, 2. th, 1620 København V"  (street first)
+      English: "221B Baker Street"                          (number first)
 
     Limitation: addresses are very varied. This catches common patterns only.
     spaCy's LOCATION entity also helps with city/country names.
     """
-    street = r"[A-ZÆØÅ][a-zæøåé]+(?:vej|gade|allé|alle|stræde|plads|boulevard|torv|vænge)"
-    number = r"\s+\d{1,4}[A-Za-z]?"
-    floor = r"(?:,\s*\d{1,2}\.?\s*(?:th|tv|mf)\.?)?"
-    postcode_city = r"(?:,?\s*\d{4}\s+[A-ZÆØÅ][a-zæøå]+(?:\s+[A-ZÆØÅ]\b)?)?"
+    dk_street = r"[A-ZÆØÅ][a-zæøåé]+(?:vej|gade|allé|alle|stræde|plads|boulevard|torv|vænge)"
+    dk_number = r"\s+\d{1,4}[A-Za-z]?"
+    dk_floor = r"(?:,\s*\d{1,2}\.?\s*(?:th|tv|mf)\.?)?"
+    dk_postcode_city = r"(?:,?\s*\d{4}\s+[A-ZÆØÅ][a-zæøå]+(?:\s+[A-ZÆØÅ]\b)?)?"
+    danish = r"\b" + dk_street + dk_number + dk_floor + dk_postcode_city
+
+    english = (
+        r"\b\d{1,5}[A-Za-z]?\s+(?:[A-Z][a-z]+\s+){1,3}"
+        r"(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Drive|Dr|Way|Boulevard|Blvd)\b"
+    )
     return PatternRecognizer(
         supported_entity="ADDRESS",
-        patterns=[Pattern("Danish street address", street + number + floor + postcode_city, 0.7)],
+        patterns=[
+            Pattern("Danish street address", danish, 0.7),
+            Pattern("English street address", english, 0.7),
+        ],
         context=["address", "adresse", "live", "located"],
+        global_regex_flags=CASE_SENSITIVE,
     )
