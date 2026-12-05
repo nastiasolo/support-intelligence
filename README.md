@@ -37,6 +37,22 @@ pytest        # or: pytest -v  to see every case
 | GET    | `/api/health`              | No            | Health check                         |
 | POST   | `/api/transcripts/scan`    | **No**        | Detect + anonymize PII, return report |
 
+## Frontend
+
+Requirements: Node 20+.
+
+```bash
+cd frontend
+npm install
+npm run dev      # http://localhost:5173
+```
+
+Start the backend first. Vite forwards `/api/*` to `http://localhost:8000`,
+so the browser never talks to the backend (or OpenAI) directly.
+
+The analyzer has five synthetic example transcripts (buttons above the text
+area) for trying the privacy scan.
+
 ### Privacy design
 
 - All detection runs locally (Presidio + spaCy + custom regex recognizers).
@@ -44,6 +60,11 @@ pytest        # or: pytest -v  to see every case
 - Low-confidence or unidentifiable findings are flagged for manual review.
 - A scan with **zero** findings is also flagged: no findings ≠ safe.
 - Raw transcripts are never stored or logged; error responses never echo input.
+- Overlapping detections are merged, so every character any recognizer flagged
+  is hidden. Each line (speaker turn) is scanned separately.
+- The frontend discards the original transcript as soon as the scan returns.
+  The reviewer can edit the anonymized text to remove anything missed, and
+  must tick a confirmation box before analysis.
 - Typos still count: a CPR with an impossible date, an IBAN with a bad
   checksum or a card failing the Luhn check is hidden as
   `<UNCLASSIFIED_NUMBER>` and flagged, instead of passing through.

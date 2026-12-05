@@ -119,6 +119,44 @@ def test_ordinary_text_is_left_unchanged(text):
     assert result.detections == []
 
 
+# --- Overlaps and line boundaries ---------------------------------------------
+
+def test_partially_overlapping_detections_are_merged_not_dropped():
+    # Regression: spaCy tags "København V." as a PERSON, overlapping the end of
+    # the ADDRESS match. Dropping the lower-scoring ADDRESS leaked the street.
+    result = scan_text("Customer: I'm at Vesterbrogade 45, 1620 København V.")
+    assert "Vesterbrogade" not in result.anonymized_text
+    assert "1620" not in result.anonymized_text
+    assert len(result.detections) == 1
+    assert result.detections[0].entity_type == "ADDRESS"
+
+
+def test_detections_never_cross_line_breaks():
+    # Regression: "København V.\nAI" was read as one name, swallowing the next
+    # speaker label.
+    text = "Customer: I'm at Vesterbrogade 45, 1620 København V.\nAI Agent: Please restart."
+    result = scan_text(text)
+    assert result.anonymized_text.endswith("\nAI Agent: Please restart.")
+
+
+def test_merge_overlaps_covers_the_union_of_all_spans():
+    from presidio_analyzer import RecognizerResult
+
+    from app.privacy.scanner import merge_overlaps
+
+    results = [
+        RecognizerResult("ADDRESS", 0, 20, 0.7),
+        RecognizerResult("PERSON", 15, 30, 0.85),  # overlaps the end
+        RecognizerResult("EMAIL_ADDRESS", 40, 50, 1.0),  # separate
+    ]
+    merged = merge_overlaps(results)
+
+    assert [(r.entity_type, r.start, r.end) for r in merged] == [
+        ("ADDRESS", 0, 30),  # wider span wins the label, union is hidden
+        ("EMAIL_ADDRESS", 40, 50),
+    ]
+
+
 # --- A full transcript --------------------------------------------------------
 
 FULL_TRANSCRIPT = """\

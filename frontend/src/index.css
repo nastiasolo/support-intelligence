@@ -1,0 +1,9 @@
+@import "tailwindcss";
+
+/* Base look: light background, dark navy text. Colours come from Tailwind's
+   built-in slate (neutrals/navy) and blue (accent) palettes. */
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 antialiased;
+  }
+}

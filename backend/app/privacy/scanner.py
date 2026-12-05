@@ -52,8 +52,6 @@ CONFIDENT_SCORE = 0.6
 class Detection:
     entity_type: str
     score: float
-    start: int
-    end: int
 
     @property
     def is_uncertain(self) -> bool:
@@ -93,40 +91,74 @@ def get_anonymizer() -> AnonymizerEngine:
     return AnonymizerEngine()
 
 
-def remove_overlaps(results: list[RecognizerResult]) -> list[RecognizerResult]:
-    """
-    Several recognizers often match the same text. For example "12345678" can
-    match ACCOUNT_NUMBER, PHONE_NUMBER and UNCLASSIFIED_NUMBER at once, and an
-    email contains a domain.
+def _best_label(group: list[RecognizerResult]) -> RecognizerResult:
+    """The result covering the most text wins; on a tie, the highest score."""
+    return max(group, key=lambda r: (r.end - r.start, r.score))
 
-    Keep the best match for each piece of text: highest score first, then the
-    longest span. Any result that overlaps an already kept one is dropped.
+
+def merge_overlaps(results: list[RecognizerResult]) -> list[RecognizerResult]:
     """
-    ordered = sorted(results, key=lambda r: (r.score, r.end - r.start), reverse=True)
-    kept: list[RecognizerResult] = []
-    for result in ordered:
-        overlaps = any(result.start < k.end and k.start < result.end for k in kept)
-        if not overlaps:
-            kept.append(result)
-    return sorted(kept, key=lambda r: r.start)
+    Several recognizers often match the same or overlapping text. For example
+    "12345678" can match ACCOUNT_NUMBER, PHONE_NUMBER and UNCLASSIFIED_NUMBER,
+    and spaCy may tag part of an address as a PERSON.
+
+    Overlapping results are merged into ONE result that covers all of them.
+    Every character flagged by any recognizer is therefore hidden; we never
+    drop a detection just because another one partly overlaps it.
+    """
+    merged: list[RecognizerResult] = []
+    group: list[RecognizerResult] = []
+    group_end = -1
+
+    def close_group():
+        best = _best_label(group)
+        start = min(r.start for r in group)
+        merged.append(RecognizerResult(best.entity_type, start, group_end, best.score))
+
+    for result in sorted(results, key=lambda r: r.start):
+        if group and result.start < group_end:  # overlaps the current group
+            group.append(result)
+            group_end = max(group_end, result.end)
+        else:
+            if group:
+                close_group()
+            group = [result]
+            group_end = result.end
+    if group:
+        close_group()
+    return merged
+
+
+def _scan_line(line: str) -> tuple[str, list[Detection]]:
+    raw_results = get_analyzer().analyze(
+        text=line,
+        language="en",
+        entities=ENTITIES,
+        allow_list=ALLOW_LIST,
+        score_threshold=MIN_SCORE,
+    )
+    results = merge_overlaps(raw_results)
+
+    # The default "replace" operator turns each detection into <ENTITY_TYPE>.
+    anonymized = get_anonymizer().anonymize(text=line, analyzer_results=results)
+
+    detections = [Detection(r.entity_type, round(r.score, 2)) for r in results]
+    return anonymized.text, detections
 
 
 def scan_text(text: str) -> ScanResult:
     """
     Detect sensitive information and replace each item with a label such as
     <EMAIL_ADDRESS>. Labels are one-way: the original value is not kept.
+
+    The transcript is scanned line by line. Each line is normally one speaker
+    turn, so a detection can never run across into the next turn (spaCy
+    otherwise sometimes reads "København V.\\nAI Agent" as one name).
     """
-    raw_results = get_analyzer().analyze(
-        text=text,
-        language="en",
-        entities=ENTITIES,
-        allow_list=ALLOW_LIST,
-        score_threshold=MIN_SCORE,
-    )
-    results = remove_overlaps(raw_results)
-
-    # The default "replace" operator turns each detection into <ENTITY_TYPE>.
-    anonymized = get_anonymizer().anonymize(text=text, analyzer_results=results)
-
-    detections = [Detection(r.entity_type, round(r.score, 2), r.start, r.end) for r in results]
-    return ScanResult(anonymized_text=anonymized.text, detections=detections)
+    anonymized_lines: list[str] = []
+    all_detections: list[Detection] = []
+    for line in text.split("\n"):
+        anonymized_line, detections = _scan_line(line)
+        anonymized_lines.append(anonymized_line)
+        all_detections.extend(detections)
+    return ScanResult(anonymized_text="\n".join(anonymized_lines), detections=all_detections)
