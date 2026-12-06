@@ -43,6 +43,19 @@ class AnalyzeRequest(BaseModel):
     anonymized_transcript: str = Field(min_length=1, max_length=MAX_TRANSCRIPT_LENGTH)
 
 
+# A fixed list of failure types, so failures can be counted on the dashboard.
+# (failure_reason is free text, so almost every value would be unique.)
+FailureCategory = Literal[
+    "Missing data access",
+    "Missing action capability",
+    "Knowledge gap",
+    "No escalation path",
+    "Misunderstood request",
+    "Repetitive or generic answers",
+    "None",
+]
+
+
 class ConversationAnalysis(BaseModel):
     """
     The structured result we ask OpenAI for. This same class is passed to the
@@ -52,6 +65,7 @@ class ConversationAnalysis(BaseModel):
 
     resolution_status: Literal["Resolved", "Unresolved", "Partially Resolved"]
     issue_category: Literal["Payout", "Terminal", "Transaction", "Invoice", "Other"]
+    failure_category: FailureCategory
     failure_reason: str
     what_went_wrong: str
     missing_information: str

@@ -19,6 +19,16 @@ How to fill in each field:
   "Partially Resolved" if some progress was made but the core issue remains,
   "Unresolved" if the customer's problem was not solved.
 - issue_category: the main topic of the conversation.
+- failure_category: the main type of failure:
+  "Missing data access" - the agent could not look up the data it needed
+    (e.g. payout records, payment status);
+  "Missing action capability" - the agent could not perform a needed action
+    (e.g. start a dispute, issue a refund, reset a terminal);
+  "Knowledge gap" - the agent lacked product, policy or troubleshooting knowledge;
+  "No escalation path" - the agent should have handed over to a human but could not or did not;
+  "Misunderstood request" - the agent misread what the customer needed;
+  "Repetitive or generic answers" - the agent repeated itself or gave unhelpful boilerplate;
+  "None" - only if the issue was fully resolved.
 - failure_reason: one short sentence naming the root cause of the failure,
   e.g. "Missing access to merchant payout information." If the issue was
   resolved, write "No failure".

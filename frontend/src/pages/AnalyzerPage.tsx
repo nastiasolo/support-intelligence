@@ -26,7 +26,12 @@ function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback
 }
 
-export function AnalyzerPage() {
+interface AnalyzerPageProps {
+  /** Called after a successful analysis, to add it to the session history. */
+  onAnalyzed: (analysis: ConversationAnalysis, anonymizedText: string) => void
+}
+
+export function AnalyzerPage({ onAnalyzed }: AnalyzerPageProps) {
   const [step, setStep] = useState<Step>('input')
   const [originalText, setOriginalText] = useState('')
   const [isScanning, setIsScanning] = useState(false)
@@ -67,6 +72,7 @@ export function AnalyzerPage() {
       // Only the anonymized (and possibly edited) text is sent.
       const result = await analyzeTranscript(anonymizedText)
       setAnalysis(result)
+      onAnalyzed(result, anonymizedText)
       setStep('results')
     } catch (err) {
       // Stay on the review step so the user can fix the text and retry.

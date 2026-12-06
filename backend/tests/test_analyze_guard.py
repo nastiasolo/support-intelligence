@@ -24,6 +24,7 @@ client = TestClient(app, raise_server_exceptions=False)
 FAKE_ANALYSIS = ConversationAnalysis(
     resolution_status="Unresolved",
     issue_category="Payout",
+    failure_category="Missing data access",
     failure_reason="Missing access to merchant payout information.",
     what_went_wrong="The AI could not retrieve payout records.",
     missing_information="Access to payout records and payout status.",

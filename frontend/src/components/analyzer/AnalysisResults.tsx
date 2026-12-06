@@ -39,6 +39,7 @@ interface AnalysisResultsProps {
 
 export function AnalysisResults({ analysis, anonymizedText }: AnalysisResultsProps) {
   const iconClass = 'h-4 w-4 text-slate-400'
+  const isResolved = analysis.resolution_status === 'Resolved'
 
   return (
     <div className="space-y-4">
@@ -65,12 +66,17 @@ export function AnalysisResults({ analysis, anonymizedText }: AnalysisResultsPro
         </div>
       </Card>
 
-      {/* The root cause gets the most visual weight */}
-      <div className="rounded-xl border border-red-200 bg-red-50/60 p-5">
-        <p className="mb-1 flex items-center gap-2 text-xs font-semibold tracking-wide text-red-700 uppercase">
+      {/* The root cause gets the most visual weight (red only if there was a failure) */}
+      <div className={`rounded-xl border p-5 ${isResolved ? 'border-slate-200 bg-white' : 'border-red-200 bg-red-50/60'}`}>
+        <p className={`mb-1 flex items-center gap-2 text-xs font-semibold tracking-wide uppercase ${isResolved ? 'text-slate-500' : 'text-red-700'}`}>
           <AlertOctagon className="h-4 w-4" /> Failure reason
         </p>
         <p className="text-base font-medium text-slate-900">{analysis.failure_reason}</p>
+        {analysis.failure_category !== 'None' && (
+          <span className="mt-2 inline-block rounded-md bg-white px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-red-200 ring-inset">
+            {analysis.failure_category}
+          </span>
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2">

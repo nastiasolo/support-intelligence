@@ -29,11 +29,20 @@ export interface ScanResponse {
 
 export type ResolutionStatus = 'Resolved' | 'Unresolved' | 'Partially Resolved'
 export type IssueCategory = 'Payout' | 'Terminal' | 'Transaction' | 'Invoice' | 'Other'
+export type FailureCategory =
+  | 'Missing data access'
+  | 'Missing action capability'
+  | 'Knowledge gap'
+  | 'No escalation path'
+  | 'Misunderstood request'
+  | 'Repetitive or generic answers'
+  | 'None'
 
 // Mirrors ConversationAnalysis in backend/app/schemas.py.
 export interface ConversationAnalysis {
   resolution_status: ResolutionStatus
   issue_category: IssueCategory
+  failure_category: FailureCategory
   failure_reason: string
   what_went_wrong: string
   missing_information: string
@@ -41,6 +50,14 @@ export interface ConversationAnalysis {
   recommended_action: string
   escalation_required: boolean
   conversation_summary: string
+}
+
+/** One analyzed conversation in this session's history (kept in memory only). */
+export interface AnalyzedConversation {
+  id: string
+  analyzedAt: string // ISO date string
+  analysis: ConversationAnalysis
+  anonymizedText: string // never the original transcript
 }
 
 export type PageId = 'dashboard' | 'analyzer' | 'history'

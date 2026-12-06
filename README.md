@@ -67,6 +67,21 @@ so the browser never talks to the backend (or OpenAI) directly.
 The analyzer has five synthetic example transcripts (buttons above the text
 area) for trying the privacy scan.
 
+### Sections
+
+- **Dashboard**: KPI tiles, resolution outcomes, most common issue categories
+  and failure types. Combines 16 synthetic sample analyses with this session's
+  results (the sample data can be switched off).
+- **Transcript Analyzer**: scan → privacy review → AI analysis.
+- **History**: this session's analyses; click a row for the full result.
+
+Session history is plain React state in `App.tsx`: it holds only anonymized
+text and analysis results, is never written to disk or browser storage, and
+is gone on reload.
+
+`failure_category` (a fixed list) was added next to the free-text
+`failure_reason` so failures can be counted on the dashboard.
+
 ### Privacy design
 
 - All detection runs locally (Presidio + spaCy + custom regex recognizers).
