@@ -1,15 +1,16 @@
-import { RotateCcw, Send } from 'lucide-react'
+import { Loader2, RotateCcw, Send } from 'lucide-react'
 import { useState } from 'react'
 import { Button } from '../ui/Button'
 
 interface ConfirmPanelProps {
   requiresManualReview: boolean
+  isAnalyzing: boolean
   onConfirm: () => void
   onStartOver: () => void
 }
 
 /** The user must actively confirm before anything is sent to OpenAI. */
-export function ConfirmPanel({ requiresManualReview, onConfirm, onStartOver }: ConfirmPanelProps) {
+export function ConfirmPanel({ requiresManualReview, isAnalyzing, onConfirm, onStartOver }: ConfirmPanelProps) {
   const [isChecked, setIsChecked] = useState(false)
 
   return (
@@ -18,6 +19,7 @@ export function ConfirmPanel({ requiresManualReview, onConfirm, onStartOver }: C
         <input
           type="checkbox"
           checked={isChecked}
+          disabled={isAnalyzing}
           onChange={(event) => setIsChecked(event.target.checked)}
           className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-blue-600"
         />
@@ -33,13 +35,13 @@ export function ConfirmPanel({ requiresManualReview, onConfirm, onStartOver }: C
       </label>
 
       <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <Button variant="secondary" onClick={onStartOver}>
+        <Button variant="secondary" onClick={onStartOver} disabled={isAnalyzing}>
           <RotateCcw className="h-4 w-4" />
           Start over
         </Button>
-        <Button onClick={onConfirm} disabled={!isChecked}>
-          <Send className="h-4 w-4" />
-          Confirm and analyze
+        <Button onClick={onConfirm} disabled={!isChecked || isAnalyzing}>
+          {isAnalyzing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          {isAnalyzing ? 'Analyzing…' : 'Confirm and analyze'}
         </Button>
       </div>
     </div>

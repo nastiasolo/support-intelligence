@@ -27,4 +27,20 @@ export interface ScanResponse {
   privacy_report: PrivacyReport
 }
 
+export type ResolutionStatus = 'Resolved' | 'Unresolved' | 'Partially Resolved'
+export type IssueCategory = 'Payout' | 'Terminal' | 'Transaction' | 'Invoice' | 'Other'
+
+// Mirrors ConversationAnalysis in backend/app/schemas.py.
+export interface ConversationAnalysis {
+  resolution_status: ResolutionStatus
+  issue_category: IssueCategory
+  failure_reason: string
+  what_went_wrong: string
+  missing_information: string
+  suggested_improvement: string
+  recommended_action: string
+  escalation_required: boolean
+  conversation_summary: string
+}
+
 export type PageId = 'dashboard' | 'analyzer' | 'history'

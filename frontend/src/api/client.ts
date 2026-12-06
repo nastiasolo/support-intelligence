@@ -1,4 +1,4 @@
-import type { ScanResponse } from '../types'
+import type { ConversationAnalysis, ScanResponse } from '../types'
 
 /** An error whose message is safe to show in the UI. */
 export class ApiError extends Error {}
@@ -42,4 +42,14 @@ async function readErrorMessage(response: Response): Promise<string> {
 /** Step 1 of the privacy workflow. Runs locally on our backend, never calls OpenAI. */
 export function scanTranscript(transcript: string): Promise<ScanResponse> {
   return postJson<ScanResponse>('/api/transcripts/scan', { transcript })
+}
+
+/**
+ * Step 2: send the reviewed, anonymized transcript for AI analysis.
+ * The backend scans it again and refuses if anything sensitive remains.
+ */
+export function analyzeTranscript(anonymizedTranscript: string): Promise<ConversationAnalysis> {
+  return postJson<ConversationAnalysis>('/api/transcripts/analyze', {
+    anonymized_transcript: anonymizedTranscript,
+  })
 }

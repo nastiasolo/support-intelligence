@@ -136,6 +136,19 @@ def unclassified_number_recognizer() -> PatternRecognizer:
     )
 
 
+def email_like_recognizer() -> PatternRecognizer:
+    """
+    Safety net for emails. Presidio's own email recognizer rejects addresses
+    whose ending is not a real top-level domain, e.g. when the email is glued
+    to the next word: "anna@example.comCustomer:". Anything shaped like
+    x@y.z is still hidden here, with a low (uncertain) score.
+    """
+    return PatternRecognizer(
+        supported_entity="EMAIL_ADDRESS",
+        patterns=[Pattern("Email-like", r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", 0.5)],
+    )
+
+
 # --- Phone numbers and addresses ---------------------------------------------
 
 def phone_recognizer() -> PhoneRecognizer:

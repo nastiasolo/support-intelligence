@@ -17,6 +17,8 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python -m spacy download en_core_web_lg   # ~400 MB, one-time
 
+cp .env.example .env                      # then add your OpenAI key and model
+
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -36,6 +38,18 @@ pytest        # or: pytest -v  to see every case
 |--------|----------------------------|---------------|--------------------------------------|
 | GET    | `/api/health`              | No            | Health check                         |
 | POST   | `/api/transcripts/scan`    | **No**        | Detect + anonymize PII, return report |
+| POST   | `/api/transcripts/analyze` | Yes, after the guard | Re-scan, then structured AI analysis |
+
+`/analyze` never trusts that its input is anonymized. It scans the text
+again on the server and returns **422** (without calling OpenAI) if any
+sensitive information is found, including low-confidence findings.
+Only our own labels (`<PERSON>`, `<EMAIL_ADDRESS>`, ...) are ignored during this
+re-scan. Any other `<...>` text is scanned like normal text, so wrapping a
+name in brackets (`<John Smith>`) does not hide it from the guard.
+
+The OpenAI call uses Structured Outputs (the Pydantic model
+`ConversationAnalysis` is the required response schema) and `store=False`.
+`OPENAI_MODEL` must name a model that supports Structured Outputs.
 
 ## Frontend
 

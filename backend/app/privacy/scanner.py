@@ -83,6 +83,7 @@ def get_analyzer() -> AnalyzerEngine:
     registry.add_recognizer(recognizers.account_number_recognizer())
     registry.add_recognizer(recognizers.address_recognizer())
     registry.add_recognizer(recognizers.unclassified_number_recognizer())
+    registry.add_recognizer(recognizers.email_like_recognizer())
     return analyzer
 
 

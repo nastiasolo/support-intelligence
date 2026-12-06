@@ -1,6 +1,7 @@
-import { CheckCircle2 } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { useState } from 'react'
-import { ApiError, scanTranscript } from '../api/client'
+import { analyzeTranscript, ApiError, scanTranscript } from '../api/client'
+import { AnalysisResults } from '../components/analyzer/AnalysisResults'
 import { AnonymizedTranscript } from '../components/analyzer/AnonymizedTranscript'
 import { ConfirmPanel } from '../components/analyzer/ConfirmPanel'
 import { PrivacySummary } from '../components/analyzer/PrivacySummary'
@@ -9,22 +10,34 @@ import { TranscriptInput } from '../components/analyzer/TranscriptInput'
 import { PageHeader } from '../components/layout/PageHeader'
 import { Alert } from '../components/ui/Alert'
 import { Button } from '../components/ui/Button'
-import type { PrivacyReport } from '../types'
+import type { ConversationAnalysis, PrivacyReport } from '../types'
 
 // The page moves through these steps in order.
-type Step = 'input' | 'review' | 'confirmed'
+type Step = 'input' | 'review' | 'results'
 
-const stepNumber: Record<Step, number> = { input: 0, review: 1, confirmed: 2 }
+const stepNumber: Record<Step, number> = { input: 0, review: 1, results: 2 }
+
+interface PageError {
+  title: string
+  message: string
+}
+
+function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback
+}
 
 export function AnalyzerPage() {
   const [step, setStep] = useState<Step>('input')
   const [originalText, setOriginalText] = useState('')
   const [isScanning, setIsScanning] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [error, setError] = useState<PageError | null>(null)
 
   // Results of the privacy scan. Only anonymized text is kept from here on.
   const [report, setReport] = useState<PrivacyReport | null>(null)
   const [anonymizedText, setAnonymizedText] = useState('')
+
+  const [analysis, setAnalysis] = useState<ConversationAnalysis | null>(null)
 
   async function handleScan() {
     setIsScanning(true)
@@ -38,9 +51,32 @@ export function AnalyzerPage() {
       setStep('review')
     } catch (err) {
       // If the scan fails, we stay on the input step: analysis is blocked.
-      setError(err instanceof ApiError ? err.message : 'Privacy scan failed. Analysis is blocked.')
+      setError({
+        title: 'Privacy scan failed: analysis blocked',
+        message: errorMessage(err, 'Privacy scan failed. Analysis is blocked.'),
+      })
     } finally {
       setIsScanning(false)
+    }
+  }
+
+  async function handleAnalyze() {
+    setIsAnalyzing(true)
+    setError(null)
+    try {
+      // Only the anonymized (and possibly edited) text is sent.
+      const result = await analyzeTranscript(anonymizedText)
+      setAnalysis(result)
+      setStep('results')
+    } catch (err) {
+      // Stay on the review step so the user can fix the text and retry.
+      // This is also where the backend's privacy guard rejection shows up.
+      setError({
+        title: 'Analysis not completed',
+        message: errorMessage(err, 'The analysis failed. Please try again.'),
+      })
+    } finally {
+      setIsAnalyzing(false)
     }
   }
 
@@ -49,6 +85,7 @@ export function AnalyzerPage() {
     setOriginalText('')
     setReport(null)
     setAnonymizedText('')
+    setAnalysis(null)
     setError(null)
   }
 
@@ -62,8 +99,8 @@ export function AnalyzerPage() {
 
       {error && (
         <div className="mb-4">
-          <Alert tone="error" title="Privacy scan failed: analysis blocked">
-            {error}
+          <Alert tone="error" title={error.title}>
+            {error.message}
           </Alert>
         </div>
       )}
@@ -80,13 +117,14 @@ export function AnalyzerPage() {
       {step === 'review' && report && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-4">
-            <AnonymizedTranscript text={anonymizedText} onChange={setAnonymizedText} />
+            <AnonymizedTranscript text={anonymizedText} onChange={setAnonymizedText} disabled={isAnalyzing} />
             {/* key={anonymizedText}: editing the text resets the checkbox,
                 so the user must confirm the final version. */}
             <ConfirmPanel
               key={anonymizedText}
               requiresManualReview={report.requires_manual_review}
-              onConfirm={() => setStep('confirmed')}
+              isAnalyzing={isAnalyzing}
+              onConfirm={handleAnalyze}
               onStartOver={handleStartOver}
             />
           </div>
@@ -94,17 +132,16 @@ export function AnalyzerPage() {
         </div>
       )}
 
-      {step === 'confirmed' && (
-        <div className="space-y-4">
-          <Alert tone="info" title="Ready for analysis">
-            The anonymized transcript was confirmed. The OpenAI analysis step will be connected in
-            Stage 5.
-          </Alert>
-          <Button variant="secondary" onClick={handleStartOver}>
-            <CheckCircle2 className="h-4 w-4" />
-            Analyze another transcript
-          </Button>
-        </div>
+      {step === 'results' && analysis && (
+        <>
+          <div className="mb-4 flex justify-end">
+            <Button variant="secondary" onClick={handleStartOver}>
+              <RotateCcw className="h-4 w-4" />
+              Analyze another transcript
+            </Button>
+          </div>
+          <AnalysisResults analysis={analysis} anonymizedText={anonymizedText} />
+        </>
       )}
     </>
   )

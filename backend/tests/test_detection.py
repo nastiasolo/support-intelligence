@@ -71,6 +71,8 @@ def test_sensitive_value_is_detected_and_removed(text, secret, expected_type):
         ("iban dk5000400440116244", "dk5000400440116244"),         # lowercase
         ("Card 4111 1111 1111 1112", "4111 1111 1111 1112"),       # fails Luhn
         ("Order reference 556677", "556677"),                      # unknown number
+        # Email glued to the next word: the ending is not a real domain.
+        ("my email is lars.nielsen@example.comCustomer: hi", "lars.nielsen@example"),
     ],
 )
 def test_invalid_or_unknown_identifiers_are_still_hidden(text, secret):

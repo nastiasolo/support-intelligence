@@ -1,5 +1,7 @@
 """Request and response models (validated automatically by FastAPI/Pydantic)."""
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 MAX_TRANSCRIPT_LENGTH = 20_000  # characters; keeps scans fast and bounded
@@ -33,3 +35,27 @@ class PrivacyReport(BaseModel):
 class ScanResponse(BaseModel):
     anonymized_text: str
     privacy_report: PrivacyReport
+
+
+# --- Analysis ---------------------------------------------------------------
+
+class AnalyzeRequest(BaseModel):
+    anonymized_transcript: str = Field(min_length=1, max_length=MAX_TRANSCRIPT_LENGTH)
+
+
+class ConversationAnalysis(BaseModel):
+    """
+    The structured result we ask OpenAI for. This same class is passed to the
+    OpenAI SDK as the required output format (Structured Outputs), so the
+    model's answer must match these fields and allowed values exactly.
+    """
+
+    resolution_status: Literal["Resolved", "Unresolved", "Partially Resolved"]
+    issue_category: Literal["Payout", "Terminal", "Transaction", "Invoice", "Other"]
+    failure_reason: str
+    what_went_wrong: str
+    missing_information: str
+    suggested_improvement: str
+    recommended_action: str
+    escalation_required: bool
+    conversation_summary: str
