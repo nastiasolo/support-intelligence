@@ -32,6 +32,10 @@ source .venv/bin/activate
 pytest        # or: pytest -v  to see every case
 ```
 
+No test calls the real OpenAI API: the OpenAI client is replaced by a fake
+that records what it was called with. That is how the tests prove that text
+containing sensitive information never reaches OpenAI.
+
 ### Endpoints
 
 | Method | Path                       | Calls OpenAI? | Purpose                              |
@@ -63,6 +67,13 @@ npm run dev      # http://localhost:5173
 
 Start the backend first. Vite forwards `/api/*` to `http://localhost:8000`,
 so the browser never talks to the backend (or OpenAI) directly.
+
+Frontend tests (dashboard maths, API error handling):
+
+```bash
+cd frontend
+npm test
+```
 
 The analyzer has five synthetic example transcripts (buttons above the text
 area) for trying the privacy scan.
@@ -107,3 +118,29 @@ is gone on reload.
 - Only common Danish and English street-address formats are recognised.
 - Identifiers in formats we have not defined (e.g. a new merchant ID scheme)
   are only caught if they contain 6+ consecutive digits.
+
+## What has been tested
+
+| Area | How |
+|---|---|
+| PII detection per type, typos, glued text, overlaps | `backend/tests/test_detection.py`, `test_cpr_validation.py` |
+| `/scan` responses, validation errors, scanner crash, logs | `backend/tests/test_scan_endpoint.py` |
+| `/analyze` guard: raw / partly anonymized text never reaches OpenAI | `backend/tests/test_analyze_guard.py` |
+| What is sent to OpenAI (`store=False`, Structured Outputs), refusals, SDK errors | `backend/tests/test_openai_client.py` |
+| Dashboard maths, API client error messages | `frontend/src/**/*.test.ts` |
+| Browser: backend down, scanner crash, OpenAI down, PII edited back in, full flow (no browser storage, original text discarded) | Manual / scripted end-to-end runs |
+
+**Not yet tested:** a real OpenAI call (needs a key in `backend/.env`).
+
+## Privacy: what this prototype does and does not do
+
+It **does**: scan and anonymize locally before anything leaves the server;
+re-scan on the server before every OpenAI call; block on any finding or any
+scanner error; keep only anonymized text, in memory, for the session; keep
+transcripts out of logs and error messages; keep the API key on the server.
+
+It **does not**: guarantee that all personal data is found (see "Known
+detection limitations"); detect personal data in languages other than
+English and Danish formats; make any claim of GDPR compliance; replace a
+review by a privacy or security professional. It is an educational
+prototype.

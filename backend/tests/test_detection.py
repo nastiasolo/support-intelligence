@@ -83,6 +83,24 @@ def test_invalid_or_unknown_identifiers_are_still_hidden(text, secret):
     assert all(d.is_uncertain for d in result.detections)
 
 
+# Regression (found in Stage 7 browser testing): numbers glued to the next
+# word, e.g. when a transcript is pasted without line breaks.
+@pytest.mark.parametrize(
+    "text, secret, expected_type",
+    [
+        ("my CPR is 150385-2345Customer: hi", "2345", "DK_CPR"),
+        ("account number 12345678Thanks", "12345678", "ACCOUNT_NUMBER"),
+        ("terminal TERM-1024Customer: ok", "1024", "TERMINAL_ID"),
+        ("merchant MID-48213AI Agent: ok", "48213", "MERCHANT_ID"),
+        ("ref 556677Customer: ok", "556677", "UNCLASSIFIED_NUMBER"),
+    ],
+)
+def test_numbers_glued_to_next_word_are_fully_hidden(text, secret, expected_type):
+    result = scan_text(text)
+    assert secret not in result.anonymized_text
+    assert result.detections[0].entity_type == expected_type
+
+
 def test_safety_net_does_not_swallow_neighbouring_words():
     result = scan_text("IBAN DK5000400440116244 typo")
     assert result.anonymized_text == "IBAN <UNCLASSIFIED_NUMBER> typo"
